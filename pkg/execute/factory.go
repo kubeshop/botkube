@@ -10,6 +10,7 @@ import (
 	"github.com/kubeshop/botkube/internal/analytics"
 	"github.com/kubeshop/botkube/internal/audit"
 	guard "github.com/kubeshop/botkube/internal/command"
+	"github.com/kubeshop/botkube/internal/metrics"
 	"github.com/kubeshop/botkube/pkg/bot/interactive"
 	"github.com/kubeshop/botkube/pkg/config"
 	"github.com/kubeshop/botkube/pkg/execute/command"
@@ -35,6 +36,7 @@ type DefaultExecutorFactory struct {
 	cmdsMapping           *CommandMapping
 	auditReporter         audit.AuditReporter
 	pluginHealthStats     *plugin.HealthStats
+	metrics               *metrics.Metrics
 }
 
 // DefaultExecutorFactoryParams contains input parameters for DefaultExecutorFactory.
@@ -49,6 +51,8 @@ type DefaultExecutorFactoryParams struct {
 	BotKubeVersion    string
 	AuditReporter     audit.AuditReporter
 	PluginHealthStats *plugin.HealthStats
+	// Metrics is optional; when nil, executed commands are not recorded.
+	Metrics *metrics.Metrics
 }
 
 // Executor is an interface for processes to execute commands
@@ -157,6 +161,7 @@ func NewExecutorFactory(params DefaultExecutorFactoryParams) (*DefaultExecutorFa
 		cmdsMapping:           mappings,
 		auditReporter:         params.AuditReporter,
 		pluginHealthStats:     params.PluginHealthStats,
+		metrics:               params.Metrics,
 	}, nil
 }
 
@@ -219,5 +224,6 @@ func (f *DefaultExecutorFactory) NewDefault(cfg NewDefaultInput) Executor {
 		platform:              cfg.Platform,
 		commGroupName:         cfg.CommGroupName,
 		auditContext:          cfg.AuditContext,
+		metrics:               f.metrics,
 	}
 }

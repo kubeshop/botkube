@@ -12,6 +12,7 @@ import (
 
 	"github.com/kubeshop/botkube/internal/analytics"
 	"github.com/kubeshop/botkube/internal/audit"
+	"github.com/kubeshop/botkube/internal/metrics"
 	remoteapi "github.com/kubeshop/botkube/internal/remote"
 	"github.com/kubeshop/botkube/pkg/api"
 	"github.com/kubeshop/botkube/pkg/bot/interactive"
@@ -62,6 +63,7 @@ type DefaultExecutor struct {
 	auditReporter         audit.AuditReporter
 	pluginHealthStats     *plugin.HealthStats
 	auditContext          map[string]interface{}
+	metrics               *metrics.Metrics
 }
 
 // Execute executes commands and returns output
@@ -143,6 +145,7 @@ func (e *DefaultExecutor) Execute(ctx context.Context) interactive.CoreMessage {
 		out, err := e.pluginExecutor.Execute(ctx, e.conversation.ExecutorBindings, e.conversation.SlackState, cmdCtx)
 		switch {
 		case err == nil:
+			e.metrics.RecordExecutedCommand(e.pluginExecutor.matchingExecutorBindings(e.conversation.ExecutorBindings, cmdCtx.Args[0])...)
 		case IsExecutionCommandError(err):
 			return respond(err.Error(), cmdCtx)
 		default:
@@ -192,6 +195,9 @@ func (e *DefaultExecutor) Execute(ctx context.Context) interactive.CoreMessage {
 	msg, err := fn(ctx, cmdCtx)
 	switch {
 	case err == nil:
+		// Built-in commands are not backed by a configured executor,
+		// so only the total executed commands counter is incremented.
+		e.metrics.RecordExecutedCommand()
 	case errors.Is(err, errInvalidCommand):
 		return respond(incompleteCmdMsg, cmdCtx)
 	case errors.Is(err, errUnsupportedCommand):

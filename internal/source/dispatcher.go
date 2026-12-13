@@ -13,6 +13,7 @@ import (
 
 	"github.com/kubeshop/botkube/internal/analytics"
 	"github.com/kubeshop/botkube/internal/audit"
+	"github.com/kubeshop/botkube/internal/metrics"
 	"github.com/kubeshop/botkube/pkg/action"
 	"github.com/kubeshop/botkube/pkg/api/source"
 	"github.com/kubeshop/botkube/pkg/bot"
@@ -35,6 +36,7 @@ type Dispatcher struct {
 	sinkNotifiers        []notifier.Sink
 	restCfg              *rest.Config
 	clusterName          string
+	metrics              *metrics.Metrics
 }
 
 // ActionProvider defines a provider that is responsible for automated actions.
@@ -59,7 +61,8 @@ type AnalyticsReporter interface {
 }
 
 // NewDispatcher create a new Dispatcher instance.
-func NewDispatcher(log logrus.FieldLogger, clusterName string, notifiers map[string]bot.Bot, sinkNotifiers []notifier.Sink, manager *plugin.Manager, actionProvider ActionProvider, reporter AnalyticsReporter, auditReporter audit.AuditReporter, restCfg *rest.Config) *Dispatcher {
+// botkubeMetrics is optional; when nil, evaluated events are not recorded.
+func NewDispatcher(log logrus.FieldLogger, clusterName string, notifiers map[string]bot.Bot, sinkNotifiers []notifier.Sink, manager *plugin.Manager, actionProvider ActionProvider, reporter AnalyticsReporter, auditReporter audit.AuditReporter, restCfg *rest.Config, botkubeMetrics *metrics.Metrics) *Dispatcher {
 	var (
 		interactiveNotifiers []notifier.Bot
 		markdownNotifiers    []notifier.Bot
@@ -84,6 +87,7 @@ func NewDispatcher(log logrus.FieldLogger, clusterName string, notifiers map[str
 		sinkNotifiers:        sinkNotifiers,
 		restCfg:              restCfg,
 		clusterName:          clusterName,
+		metrics:              botkubeMetrics,
 	}
 }
 
@@ -183,6 +187,8 @@ func (d *Dispatcher) getSinkNotifiers(dispatch PluginDispatch) []notifier.Sink {
 }
 
 func (d *Dispatcher) dispatchMsg(ctx context.Context, event source.Event, dispatch PluginDispatch) {
+	d.metrics.RecordEvaluatedEvent(dispatch.sourceName)
+
 	var (
 		pluginName = dispatch.pluginName
 		sources    = []string{dispatch.sourceName}
