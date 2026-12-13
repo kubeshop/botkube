@@ -14,6 +14,8 @@ func HideSensitiveInfo(in Config) Config {
 		val.SocketSlack.AppToken = redactedSecretStr
 		val.SocketSlack.BotToken = redactedSecretStr
 		val.Elasticsearch.Password = redactedSecretStr
+		// To keep the printed config readable, we don't print the certificate.
+		val.Elasticsearch.CACertificate = ""
 		val.Discord.Token = redactedSecretStr
 		val.Mattermost.Token = redactedSecretStr
 		val.CloudSlack.Token = redactedSecretStr
