@@ -3,6 +3,7 @@ package sink
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http"
@@ -89,7 +90,11 @@ func NewElasticsearch(log logrus.FieldLogger, commGroupIdx int, c config.Elastic
 		}
 
 		signer := v4.NewSigner(creds)
-		awsClient, err := aws_signing_client.New(signer, nil, awsService, c.AWSSigning.AWSRegion)
+		httpClient, err := httpClientWithTLS(c)
+		if err != nil {
+			return nil, fmt.Errorf("while creating HTTP client with TLS configuration: %w", err)
+		}
+		awsClient, err := aws_signing_client.New(signer, httpClient, awsService, c.AWSSigning.AWSRegion)
 		if err != nil {
 			return nil, fmt.Errorf("while creating new AWS Signing client: %w", err)
 		}
@@ -110,12 +115,11 @@ func NewElasticsearch(log logrus.FieldLogger, commGroupIdx int, c config.Elastic
 			elastic.SetGzip(true),
 		)
 
-		if c.SkipTLSVerify {
-			tr := &http.Transport{
-				// #nosec G402
-				TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-			}
-			httpClient := &http.Client{Transport: tr}
+		httpClient, err := httpClientWithTLS(c)
+		if err != nil {
+			return nil, fmt.Errorf("while creating HTTP client with TLS configuration: %w", err)
+		}
+		if httpClient != nil {
 			elsOpts = append(elsOpts, elastic.SetHttpClient(httpClient))
 		}
 	}
@@ -258,6 +262,36 @@ func (e *Elasticsearch) GetStatus() health.PlatformStatus {
 		Reason:   e.failureReason,
 		ErrorMsg: e.errorMsg,
 	}
+}
+
+// httpClientWithTLS returns an HTTP client that honours the TLS settings from
+// the Elasticsearch configuration: it skips certificate verification when
+// SkipTLSVerify is set, and trusts the given PEM CA certificate (in addition
+// to the system pool) when CACertificate is set. It returns nil when neither
+// setting is configured, so callers fall back to the default HTTP client.
+func httpClientWithTLS(c config.Elasticsearch) (*http.Client, error) {
+	if !c.SkipTLSVerify && strings.TrimSpace(c.CACertificate) == "" {
+		return nil, nil
+	}
+
+	//nolint:gosec // G402: InsecureSkipVerify is driven by the explicit skipTLSVerify configuration option.
+	tlsCfg := &tls.Config{InsecureSkipVerify: c.SkipTLSVerify}
+
+	if strings.TrimSpace(c.CACertificate) != "" {
+		certPool, err := x509.SystemCertPool()
+		if err != nil {
+			return nil, fmt.Errorf("while getting system certificate pool: %w", err)
+		}
+		if !certPool.AppendCertsFromPEM([]byte(c.CACertificate)) {
+			return nil, fmt.Errorf("failed to append CA certificate for Elasticsearch connection")
+		}
+		tlsCfg.RootCAs = certPool
+	}
+
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = tlsCfg
+
+	return &http.Client{Transport: transport}, nil
 }
 
 func esMajorClusterVersion(v string) (int, error) {

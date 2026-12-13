@@ -535,11 +535,15 @@ type GRPCServerTLSConfig struct {
 
 // Elasticsearch config auth settings
 type Elasticsearch struct {
-	Enabled       bool                `yaml:"enabled"`
-	Username      string              `yaml:"username"`
-	Password      string              `yaml:"password"`
-	Server        string              `yaml:"server"`
-	SkipTLSVerify bool                `yaml:"skipTLSVerify"`
+	Enabled       bool   `yaml:"enabled"`
+	Username      string `yaml:"username"`
+	Password      string `yaml:"password"`
+	Server        string `yaml:"server"`
+	SkipTLSVerify bool   `yaml:"skipTLSVerify"`
+	// CACertificate is a PEM-encoded CA certificate used to verify the
+	// Elasticsearch server certificate, e.g. one issued by a private or
+	// self-signed CA. It is added to the system certificate pool.
+	CACertificate string              `yaml:"caCertificate,omitempty"`
 	AWSSigning    AWSSigning          `yaml:"awsSigning"`
 	Indices       map[string]ELSIndex `yaml:"indices"  validate:"required_if=Enabled true,dive,omitempty,min=1"`
 	LogLevel      string              `yaml:"logLevel"`
