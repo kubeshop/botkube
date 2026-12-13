@@ -32,6 +32,7 @@ import (
 	"github.com/kubeshop/botkube/internal/heartbeat"
 	"github.com/kubeshop/botkube/internal/insights"
 	"github.com/kubeshop/botkube/internal/kubex"
+	"github.com/kubeshop/botkube/internal/metrics"
 	"github.com/kubeshop/botkube/internal/source"
 	"github.com/kubeshop/botkube/internal/status"
 	"github.com/kubeshop/botkube/internal/storage"
@@ -215,7 +216,14 @@ func run(ctx context.Context) (err error) {
 	}
 	defer pluginManager.Shutdown()
 
-	// Prometheus metrics
+	// Prometheus metrics. Botkube-specific metrics are registered on the
+	// default registry, which is served by the /metrics handler below.
+	botkubeMetrics, err := metrics.New(nil)
+	if err != nil {
+		return fmt.Errorf("while creating Botkube metrics: %w", err)
+	}
+	botkubeMetrics.SetConfigured(conf)
+
 	metricsSrv := newMetricsServer(logger.WithField(componentLogFieldKey, "Metrics server"), conf.Settings.MetricsPort)
 	errGroup.Go(func() error {
 		defer analytics.ReportPanicIfOccurs(logger, analyticsReporter)
@@ -237,6 +245,7 @@ func run(ctx context.Context) (err error) {
 			RestCfg:           kubeConfig,
 			AuditReporter:     auditReporter,
 			PluginHealthStats: pluginHealthStats,
+			Metrics:           botkubeMetrics,
 		},
 	)
 	if err != nil {
@@ -396,7 +405,7 @@ func run(ctx context.Context) (err error) {
 
 	actionProvider := action.NewProvider(logger.WithField(componentLogFieldKey, "Action Provider"), conf.Actions, executorFactory)
 
-	sourcePluginDispatcher := source.NewDispatcher(logger, conf.Settings.ClusterName, bots, sinkNotifiers, pluginManager, actionProvider, analyticsReporter, auditReporter, kubeConfig)
+	sourcePluginDispatcher := source.NewDispatcher(logger, conf.Settings.ClusterName, bots, sinkNotifiers, pluginManager, actionProvider, analyticsReporter, auditReporter, kubeConfig, botkubeMetrics)
 	scheduler := source.NewScheduler(ctx, logger, conf, sourcePluginDispatcher, schedulerChan)
 	err = scheduler.Start(ctx)
 	if err != nil {

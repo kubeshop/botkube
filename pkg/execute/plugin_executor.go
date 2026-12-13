@@ -303,6 +303,40 @@ func (e *PluginExecutor) collectConfigs(plugins []config.Plugin) ([]*executor.Co
 	return configs, nil
 }
 
+// matchingExecutorBindings returns the executor binding names (aliases from
+// the configuration) that provide an enabled plugin matching the given command
+// name. Each binding is returned at most once, in the order of bindings.
+func (e *PluginExecutor) matchingExecutorBindings(bindings []string, cmdName string) []string {
+	var out []string
+	seen := map[string]struct{}{}
+	for _, bindingName := range bindings {
+		bindExecutors, found := e.cfg.Executors[bindingName]
+		if !found {
+			continue
+		}
+		if _, ok := seen[bindingName]; ok {
+			continue
+		}
+
+		for pluginKey, pluginDetails := range bindExecutors.Plugins {
+			if !pluginDetails.Enabled {
+				continue
+			}
+
+			_, pluginName, _, _ := config.DecomposePluginKey(pluginKey)
+			if pluginName != cmdName {
+				continue
+			}
+
+			seen[bindingName] = struct{}{}
+			out = append(out, bindingName)
+			break
+		}
+	}
+
+	return out
+}
+
 func (e *PluginExecutor) getEnabledPlugins(bindings []string, cmdName string) ([]config.Plugin, string) {
 	var (
 		out            []config.Plugin
